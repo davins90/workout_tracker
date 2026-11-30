@@ -65,6 +65,19 @@ export function lastSession(history: ExerciseHistoryMap, days: WorkoutDay[]): Se
   return allSessions(history, days).at(-1) ?? null;
 }
 
+// The entry to start from on a program day: the last one done on that same day,
+// else (never done there) the last one on any day. Entries must be sorted by date.
+export function previousEntryForDay(
+  entries: WeightHistoryEntry[],
+  sessions: SessionSummary[],
+  dayId: string,
+  beforeDate: string
+): WeightHistoryEntry | undefined {
+  const past = entries.filter((e) => e.data < beforeDate && countSets(e.serie) > 0);
+  const dates = new Set(sessions.filter((s) => s.dayId === dayId).map((s) => s.date));
+  return past.filter((e) => dates.has(e.data) && e.reps).at(-1) ?? past.at(-1);
+}
+
 export interface DurationStats {
   minutes: number | null; // mean, first to last save
   sessions: number;

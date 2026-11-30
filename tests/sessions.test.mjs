@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allSessions, durationStats } from "../src/lib/sessions.ts";
+import { allSessions, durationStats, previousEntryForDay } from "../src/lib/sessions.ts";
 import { mergeHistories, sanitizeHistory, historiesEqual } from "../src/lib/history.ts";
 
 const ex = (nome, serie) => ({ id: nome, nome, gruppo: "", serie, repsTarget: "8–12", recupero: 60 });
@@ -41,4 +41,14 @@ test("merge keeps the earliest starts, in either direction, and survives a round
   assert.deepEqual(ab.Panca[0], { data: "2026-11-01", serie: [2], reps: [8], ts: 200, startTs: 100, sessionStart: 50 });
   assert.ok(historiesEqual(ab, mergeHistories(later, first)));
   assert.ok(historiesEqual(ab, sanitizeHistory(JSON.parse(JSON.stringify(ab)))));
+});
+
+test("prefill follows the last session of the same day, else the last of any day", () => {
+  const s = [{ date: "2026-11-01", dayId: "b" }, { date: "2026-11-05", dayId: "a" }];
+  const b = { data: "2026-11-01", serie: [35, 35], reps: [12, 10] };
+  const a = { data: "2026-11-05", serie: [40], reps: [10] };
+  assert.equal(previousEntryForDay([b, a], s, "b", "2026-11-09"), b);
+  assert.equal(previousEntryForDay([b, a], s, "a", "2026-11-09"), a);
+  assert.equal(previousEntryForDay([a], s, "b", "2026-11-09"), a);
+  assert.equal(previousEntryForDay([b, a], s, "b", "2026-11-01"), undefined);
 });

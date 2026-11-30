@@ -29,7 +29,7 @@ import {
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { it } from "date-fns/locale";
 import { hasSets, historiesEqual, mergeHistories, sanitizeHistory } from "@/lib/history";
-import { allSessions, durationStats, lastSession, nextDayId } from "@/lib/sessions";
+import { allSessions, durationStats, lastSession, nextDayId, previousEntryForDay } from "@/lib/sessions";
 
 const LOCAL_STORAGE_KEY = "workout_tracker_history_v3";
 const ACCESS_CODE_KEY = "workout_tracker_access_code";
@@ -373,10 +373,9 @@ export default function WorkoutTrackerApp() {
     return entries.length > 0 ? entries[entries.length - 1] : undefined;
   };
 
-  const getPreviousEntry = (exerciseName: string, beforeDate: string): WeightHistoryEntry | undefined => {
-    const entries = (history[exerciseName] || []).filter((e) => hasSets(e) && e.data < beforeDate);
-    return entries.length > 0 ? entries[entries.length - 1] : undefined;
-  };
+  // Same exercise on two program days (chest press, lateral raises): each day follows its own last session
+  const getPreviousEntry = (dayId: string) => (exerciseName: string, beforeDate: string) =>
+    previousEntryForDay(history[exerciseName] || [], sessions, dayId, beforeDate);
 
   // Timer controls
   const handleStartTimer = (seconds: number, exerciseName: string) => {
@@ -665,7 +664,7 @@ export default function WorkoutTrackerApp() {
                     key={exercise.id}
                     exercise={exercise}
                     getLatestEntry={getLatestEntry}
-                    getPreviousEntry={getPreviousEntry}
+                    getPreviousEntry={getPreviousEntry(day.id)}
                     onSaveWeights={handleSaveWeights}
                     onStartTimer={handleStartTimer}
                   />

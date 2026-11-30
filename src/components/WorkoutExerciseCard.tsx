@@ -180,17 +180,19 @@ export function WorkoutExerciseCard({
     setWeights((prev) => prev.map((w, i) => (completedSets[i] ? w : String(hint.toKg))));
   };
 
-  const lastSets = (historyEntry?.serie || [])
-    .map((kg, i) => ({ kg, reps: historyEntry?.reps?.[i] }))
+  // Same source as the prefilled values, so the two never disagree
+  const shownEntry = isTodayEntry ? historyEntry : previousEntry;
+  const lastSets = (shownEntry?.serie || [])
+    .map((kg, i) => ({ kg, reps: shownEntry?.reps?.[i] }))
     .filter((set) => set.kg !== null && set.kg > 0);
 
   // Format last update date
   let formattedDate = "Mai registrato";
-  if (historyEntry?.data) {
+  if (shownEntry?.data) {
     try {
-      formattedDate = format(parseISO(historyEntry.data), "dd/MM/yyyy");
+      formattedDate = format(parseISO(shownEntry.data), "dd/MM/yyyy");
     } catch {
-      formattedDate = historyEntry.data;
+      formattedDate = shownEntry.data;
     }
   }
 
