@@ -23,6 +23,8 @@ export interface WeightHistoryEntry {
   serie: (number | null)[]; // kg per set
   reps?: (number | null)[]; // repetitions per set
   ts?: number; // last edit time (ms), used to resolve sync conflicts
+  startTs?: number; // first edit time of the day (ms)
+  sessionStart?: number; // when "Inizia allenamento" was pressed that day (ms)
 }
 
 // Exercise history format: exerciseName -> WeightHistoryEntry[]

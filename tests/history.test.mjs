@@ -72,7 +72,7 @@ test("last session: latest date, matched by exercises unique to a day", () => {
     Pulley: [{ data: "2026-11-14", serie: [25, 30, 35], ts: 1000 + 30 * 60000 }],
   };
   const last = lastSession(h, DAYS);
-  assert.deepEqual(last, { date: "2026-11-14", dayId: "scheda-b", exercises: 2, sets: 5, minutes: 30 });
+  assert.deepEqual(last, { date: "2026-11-14", dayId: "scheda-b", exercises: 2, sets: 5, minutes: 30, totalMinutes: null });
   assert.equal(nextDayId(last, DAYS), "scheda-a");
 });
 

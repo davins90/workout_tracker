@@ -29,7 +29,7 @@ import {
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { it } from "date-fns/locale";
 import { hasSets, historiesEqual, mergeHistories, sanitizeHistory } from "@/lib/history";
-import { lastSession, nextDayId } from "@/lib/sessions";
+import { allSessions, durationStats, lastSession, nextDayId } from "@/lib/sessions";
 
 const LOCAL_STORAGE_KEY = "workout_tracker_history_v3";
 const ACCESS_CODE_KEY = "workout_tracker_access_code";
@@ -52,6 +52,18 @@ function suggestedTab(history: ExerciseHistoryMap): string {
   const last = lastSession(history, WORKOUT_DAYS);
   if (last && last.date === format(new Date(), "yyyy-MM-dd")) return last.dayId;
   return nextDayId(last, WORKOUT_DAYS) ?? WORKOUT_DAYS[0].id;
+}
+
+const SESSION_START_KEY = "workout_session_start";
+
+// When "Inizia allenamento" was pressed today, if it was
+function readSessionStart(): number | null {
+  try {
+    const ts = Number(window.localStorage.getItem(SESSION_START_KEY));
+    return ts > 0 && format(new Date(ts), "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd") ? ts : null;
+  } catch {
+    return null;
+  }
 }
 
 export type SyncStatus = "loading" | "syncing" | "synced" | "pending" | "locked" | "expired";
@@ -118,6 +130,16 @@ function playChimeSound() {
 
 export default function WorkoutTrackerApp() {
   const { toast } = useToast();
+  const [sessionStart, setSessionStartState] = useState<number | null>(null);
+  const setSessionStart = (ts: number | null) => {
+    setSessionStartState(ts);
+    try {
+      if (ts) window.localStorage.setItem(SESSION_START_KEY, String(ts));
+      else window.localStorage.removeItem(SESSION_START_KEY);
+    } catch {
+      // storage unavailable
+    }
+  };
   const [activeTab, setActiveTabState] = useState<string>(WORKOUT_DAYS[0].id);
   // True until the person picks a tab or one is restored: the first cloud sync may then move to the next workout
   const autoTabRef = useRef(true);
@@ -293,6 +315,7 @@ export default function WorkoutTrackerApp() {
       setActiveTabState(savedTab);
     }
     applyHistory(readLocalHistory());
+    setSessionStartState(readSessionStart());
     try {
       const code = window.localStorage.getItem(ACCESS_CODE_KEY) || "";
       accessCodeRef.current = code;
@@ -307,6 +330,8 @@ export default function WorkoutTrackerApp() {
     }
 
     const retry = () => {
+      // The app can stay open across days: yesterday's start must not carry over
+      if (document.visibilityState === "visible") setSessionStartState(readSessionStart());
       if (document.visibilityState === "visible" && navigator.onLine) void syncWithCloud();
     };
     window.addEventListener("online", retry);
@@ -323,11 +348,15 @@ export default function WorkoutTrackerApp() {
     reps: (number | null)[]
   ) => {
     const todayStr = format(new Date(), "yyyy-MM-dd");
+    const now = Date.now();
+    const started = sessionStart && format(new Date(sessionStart), "yyyy-MM-dd") === todayStr ? sessionStart : null;
     const newEntry: WeightHistoryEntry = {
       data: todayStr,
       serie: series,
       reps,
-      ts: Date.now(),
+      ts: now,
+      startTs: now, // the merge keeps the earliest one of the day
+      ...(started ? { sessionStart: started } : {}),
     };
 
     // Saving fixes the open tab, so a later sync never moves away from it
@@ -445,7 +474,10 @@ export default function WorkoutTrackerApp() {
     void pushHistory();
   };
 
-  const last = lastSession(history, WORKOUT_DAYS);
+  const todayKey = format(new Date(), "yyyy-MM-dd");
+  const sessions = allSessions(history, WORKOUT_DAYS);
+  const savedToday = sessions.some((s) => s.date === todayKey);
+  const last = sessions.at(-1) ?? null;
   const nextId = nextDayId(last, WORKOUT_DAYS);
   const dayLabel = (id: string | null) => WORKOUT_DAYS.find((d) => d.id === id)?.titolo.split(" ")[0] ?? "";
   const lastAgo = (() => {
@@ -525,6 +557,7 @@ export default function WorkoutTrackerApp() {
                 <p className="text-xs text-muted-foreground pt-0.5">
                   {last.exercises} {last.exercises === 1 ? "esercizio" : "esercizi"} · {last.sets} serie
                   {last.minutes ? ` · ${last.minutes} min` : ""}
+                  {last.totalMinutes ? ` (${last.totalMinutes} dall'inizio)` : ""}
                 </p>
               </div>
             </div>
@@ -539,6 +572,24 @@ export default function WorkoutTrackerApp() {
               </Button>
             )}
           </div>
+        )}
+
+        {sessionStart ? (
+          <div className="bg-primary/10 px-4 py-2.5 rounded-xl border border-primary/30 flex items-center justify-between gap-3">
+            <p className="text-sm font-semibold">Allenamento iniziato alle {format(new Date(sessionStart), "HH:mm")}</p>
+            {!savedToday && (
+              <Button size="sm" variant="ghost" onClick={() => setSessionStart(null)}>
+                Annulla
+              </Button>
+            )}
+          </div>
+        ) : (
+          !savedToday && (
+            <Button className="w-full h-12 font-bold gap-2" onClick={() => setSessionStart(Date.now())}>
+              <Clock className="h-4 w-4" />
+              Inizia allenamento
+            </Button>
+          )
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-5">
@@ -563,7 +614,9 @@ export default function WorkoutTrackerApp() {
           </TabsList>
 
           {/* Schede A, B */}
-          {WORKOUT_DAYS.map((day) => (
+          {WORKOUT_DAYS.map((day) => {
+            const stats = durationStats(sessions, day, todayKey);
+            return (
             <TabsContent
               key={day.id}
               value={day.id}
@@ -586,13 +639,22 @@ export default function WorkoutTrackerApp() {
                     )}
                   </div>
                   <p className="text-xs sm:text-sm text-muted-foreground pt-0.5">
-                    {day.esercizi.length} esercizi • Durata stimata: {day.durataStimata}
+                    {day.esercizi.length} esercizi •{" "}
+                    {stats.minutes
+                      ? `Durata media: ${stats.minutes} min (${stats.sessions} ${stats.sessions === 1 ? "seduta" : "sedute"}, dal primo all'ultimo salvataggio)`
+                      : `Durata stimata: ${day.durataStimata}`}
                   </p>
+                  {stats.totalMinutes && (
+                    <p className="text-xs text-muted-foreground pt-0.5">
+                      Dall&apos;inizio allenamento: {stats.totalMinutes} min ({stats.totalSessions}{" "}
+                      {stats.totalSessions === 1 ? "seduta" : "sedute"})
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1 text-xs text-muted-foreground bg-muted/60 px-3 py-1.5 rounded-lg">
                   <Clock className="h-3.5 w-3.5 text-primary" />
-                  <span>{day.durataStimata}</span>
+                  <span>{stats.minutes ? `${stats.minutes} min` : day.durataStimata}</span>
                 </div>
               </div>
 
@@ -610,7 +672,8 @@ export default function WorkoutTrackerApp() {
                 ))}
               </div>
             </TabsContent>
-          ))}
+            );
+          })}
 
           {/* Tab Grafici */}
           <TabsContent value="grafici" className="focus-visible:outline-none">

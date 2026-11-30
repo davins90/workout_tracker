@@ -24,11 +24,29 @@ export function sanitizeHistory(input: unknown): ExerciseHistoryMap | null {
       const reps = sanitizeNumbers(e.reps);
       if (reps) entry.reps = reps;
       if (typeof e.ts === "number" && Number.isFinite(e.ts)) entry.ts = e.ts;
+      if (typeof e.startTs === "number" && Number.isFinite(e.startTs)) entry.startTs = e.startTs;
+      if (typeof e.sessionStart === "number" && Number.isFinite(e.sessionStart)) entry.sessionStart = e.sessionStart;
       clean.push(entry);
     }
     if (clean.length > 0) out[name] = clean;
   }
   return out;
+}
+
+function earliest(a?: number, b?: number): number | undefined {
+  return a === undefined ? b : b === undefined ? a : Math.min(a, b);
+}
+
+// The winner keeps its values, but the start times are the earliest known by either side
+function withStarts(winner: WeightHistoryEntry, other: WeightHistoryEntry): WeightHistoryEntry {
+  const { startTs: s1, sessionStart: g1, ...out } = winner;
+  const startTs = earliest(s1, other.startTs);
+  const sessionStart = earliest(g1, other.sessionStart);
+  return {
+    ...out,
+    ...(startTs !== undefined ? { startTs } : {}),
+    ...(sessionStart !== undefined ? { sessionStart } : {}),
+  };
 }
 
 // Union of two histories, one entry per exercise per day.
@@ -44,7 +62,9 @@ export function mergeHistories(
     for (const entry of base[name] || []) byDate.set(entry.data, entry);
     for (const entry of preferred[name] || []) {
       const existing = byDate.get(entry.data);
-      if (!existing || (entry.ts ?? 0) >= (existing.ts ?? 0)) byDate.set(entry.data, entry);
+      if (!existing) byDate.set(entry.data, entry);
+      else if ((entry.ts ?? 0) >= (existing.ts ?? 0)) byDate.set(entry.data, withStarts(entry, existing));
+      else byDate.set(entry.data, withStarts(existing, entry));
     }
     out[name] = Array.from(byDate.values()).sort((a, b) => a.data.localeCompare(b.data));
   }
