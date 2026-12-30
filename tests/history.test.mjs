@@ -87,10 +87,10 @@ test("last session ignores deletion markers and empty history", () => {
 import { progressionHint, defaultVariant } from "../src/lib/progression.ts";
 
 test("progression hint when the heaviest sets hit the top of the range", () => {
-  assert.deepEqual(progressionHint({ data: "d", serie: [30, 30, 30], reps: [12, 12, 12] }, "8–12", 3), { fromKg: 30, toKg: 35 });
-  assert.deepEqual(progressionHint({ data: "d", serie: [8, 8, 8], reps: [12, 13, 12] }, "8–12", 3), { fromKg: 8, toKg: 9 });
+  assert.deepEqual(progressionHint({ data: "d", serie: [30, 30, 30], reps: [12, 12, 12] }, "8–12", 3), { kind: "kg", sets: [0, 1, 2], fromKg: 30, toKg: 35, reps: 8 });
+  assert.deepEqual(progressionHint({ data: "d", serie: [8, 8, 8], reps: [12, 13, 12] }, "8–12", 3), { kind: "kg", sets: [0, 1, 2], fromKg: 8, toKg: 9, reps: 8 });
   assert.equal(progressionHint({ data: "d", serie: [30, 30, 30], reps: [12, 12, 11] }, "8–12", 3), null);
-  assert.deepEqual(progressionHint({ data: "d", serie: [70, 80, 90], reps: [12, 12, 12] }, "8–12", 3), { fromKg: 90, toKg: 95 });
+  assert.deepEqual(progressionHint({ data: "d", serie: [70, 80, 90], reps: [12, 12, 12] }, "8–12", 3), { kind: "kg", sets: [2], fromKg: 90, toKg: 95, reps: 8 });
   assert.equal(progressionHint({ data: "d", serie: [25, 30, 35], reps: [12, 12, 8] }, "8–12", 3), null);
   assert.equal(progressionHint({ data: "d", serie: [30, 30], reps: [12, 12] }, "8–12", 3), null);
   assert.equal(progressionHint(undefined, "8–12", 3), null);

@@ -6,29 +6,59 @@ export function topOfRange(range: string): number | null {
   return nums ? Number(nums[nums.length - 1]) : null;
 }
 
-// Typical next jump for the gym's equipment: small dumbbells by 1 kg, heavier ones by 2, machines and barbell by 5
-export function weightStep(kg: number): number {
-  if (kg < 10) return 1;
-  if (kg < 25) return 2;
-  return 5;
+// Typical next jump for the gym's equipment: small dumbbells by 1 kg, heavier ones by 2, machines and barbell by 5.
+// If this exercise was already done with weights closer to each other, the smaller jump is possible here:
+// ACSM (2009) asks for 2–10% at a time, less for small muscles
+export function weightStep(kg: number, usedKg: number[] = []): number {
+  const usual = kg < 10 ? 1 : kg < 25 ? 2 : 5;
+  const used = Array.from(new Set(usedKg.filter((w) => w > 0))).sort((a, b) => a - b);
+  const gaps = used.slice(1).map((w, i) => w - used[i]).filter((gap) => gap >= 1);
+  return Math.min(usual, ...gaps);
 }
 
-// Double progression: when the sets done with the heaviest weight of the last session all reached
-// the top of the range, it is time to add weight (pyramids count by their top weight)
+export type ProgressionHint =
+  // Add weight on the sets done with the heaviest weight, starting again from the bottom of the range
+  | { kind: "kg"; sets: number[]; fromKg: number; toKg: number; reps: number }
+  // Same weight, one more repetition on one set
+  | { kind: "reps"; sets: number[]; kg: number; reps: number };
+
+function filledSets(entry: WeightHistoryEntry) {
+  return entry.serie
+    .map((kg, index) => ({ index, kg, reps: entry.reps?.[index] }))
+    .filter((s): s is { index: number; kg: number; reps: number } =>
+      typeof s.kg === "number" && s.kg > 0 && typeof s.reps === "number");
+}
+
+function heaviest(entry: WeightHistoryEntry) {
+  const sets = filledSets(entry);
+  const kg = Math.max(...sets.map((s) => s.kg));
+  const top = sets.filter((s) => s.kg === kg);
+  return { kg, top, reps: Math.min(...top.map((s) => s.reps)) };
+}
+
+// Double progression on the heaviest sets, so it also fits a pyramid (12-10-8 with growing weight):
+// 1. they all reached the top of the range -> add weight, on those sets only;
+// 2. they stood still for two sessions -> one more repetition, never more weight.
 export function progressionHint(
   entry: WeightHistoryEntry | undefined,
   repsTarget: string,
-  plannedSets: number
-): { fromKg: number; toKg: number } | null {
+  plannedSets: number,
+  before?: WeightHistoryEntry,
+  usedKg: number[] = []
+): ProgressionHint | null {
   const top = topOfRange(repsTarget);
-  if (!entry || top === null) return null;
-  const sets = entry.serie
-    .map((kg, i) => ({ kg, reps: entry.reps?.[i] }))
-    .filter((s): s is { kg: number; reps: number } => typeof s.kg === "number" && s.kg > 0 && typeof s.reps === "number");
-  if (sets.length < plannedSets) return null;
-  const maxKg = Math.max(...sets.map((s) => s.kg));
-  if (!sets.filter((s) => s.kg === maxKg).every((s) => s.reps >= top)) return null;
-  return { fromKg: maxKg, toKg: maxKg + weightStep(maxKg) };
+  if (!entry || top === null || filledSets(entry).length < plannedSets) return null;
+  const now = heaviest(entry);
+  if (now.reps >= top) {
+    const bottom = Number(repsTarget.match(/\d+/)?.[0]);
+    const toKg = now.kg + weightStep(now.kg, usedKg);
+    return { kind: "kg", sets: now.top.map((s) => s.index), fromKg: now.kg, toKg, reps: bottom };
+  }
+  if (!before || filledSets(before).length < plannedSets) return null;
+  const then = heaviest(before);
+  if (now.kg !== then.kg || now.reps !== then.reps || now.top.length !== then.top.length) return null;
+  const set = now.top.find((s) => s.reps === now.reps)!;
+  return { kind: "reps", sets: [set.index], kg: now.kg, reps: now.reps + 1 };
 }
 
 // Variant to show when nothing was picked: the one used today, else the most recently used, else the first

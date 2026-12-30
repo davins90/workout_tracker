@@ -377,6 +377,9 @@ export default function WorkoutTrackerApp() {
   const getPreviousEntry = (dayId: string) => (exerciseName: string, beforeDate: string) =>
     previousEntryForDay(history[exerciseName] || [], sessions, dayId, beforeDate);
 
+  const usedKg = (exerciseName: string): number[] =>
+    (history[exerciseName] || []).flatMap((e) => e.serie).filter((kg): kg is number => typeof kg === "number");
+
   // Timer controls
   const handleStartTimer = (seconds: number, exerciseName: string) => {
     unlockAudio();
@@ -665,6 +668,7 @@ export default function WorkoutTrackerApp() {
                     exercise={exercise}
                     getLatestEntry={getLatestEntry}
                     getPreviousEntry={getPreviousEntry(day.id)}
+                    usedKg={usedKg}
                     onSaveWeights={handleSaveWeights}
                     onStartTimer={handleStartTimer}
                   />

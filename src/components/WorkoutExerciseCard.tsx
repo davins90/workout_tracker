@@ -25,6 +25,7 @@ interface WorkoutExerciseCardProps {
   exercise: Exercise;
   getLatestEntry: (exerciseName: string) => WeightHistoryEntry | undefined;
   getPreviousEntry: (exerciseName: string, beforeDate: string) => WeightHistoryEntry | undefined;
+  usedKg: (exerciseName: string) => number[]; // every weight recorded for this exercise
   onSaveWeights: (exerciseName: string, series: (number | null)[], reps: (number | null)[]) => void;
   onStartTimer: (seconds: number, exerciseName: string) => void;
 }
@@ -48,6 +49,7 @@ export function WorkoutExerciseCard({
   exercise,
   getLatestEntry,
   getPreviousEntry,
+  usedKg,
   onSaveWeights,
   onStartTimer,
 }: WorkoutExerciseCardProps) {
@@ -170,15 +172,28 @@ export function WorkoutExerciseCard({
     });
   };
 
-  // Last session hit the top of the range on every set: suggest the next weight (sets not done yet only)
-  const hint = progressionHint(previousEntry, exercise.repsTarget, exercise.serie);
-  const hintApplied = hint !== null && weights.every((w, i) => completedSets[i] || toNumber(w) === hint.toKg);
+  // Next small step for the heaviest sets: more weight at the top of the range, one more rep after two equal sessions
+  const beforeEntry = previousEntry && getPreviousEntry(currentExerciseName, previousEntry.data);
+  const hint = progressionHint(previousEntry, exercise.repsTarget, exercise.serie, beforeEntry, usedKg(currentExerciseName));
+  const hintKg = hint?.kind === "kg" ? hint.toKg : hint?.kg;
+  const hintApplied =
+    hint !== null &&
+    hint.sets.every((i) => completedSets[i] || (toNumber(weights[i] ?? "") === hintKg && toNumber(reps[i] ?? "") === hint.reps));
   const applyHint = () => {
     if (!hint) return;
     dirtyRef.current = true;
     freezeVariant();
-    setWeights((prev) => prev.map((w, i) => (completedSets[i] ? w : String(hint.toKg))));
+    const change = (i: number) => hint.sets.includes(i) && !completedSets[i];
+    setWeights((prev) => prev.map((w, i) => (change(i) ? String(hintKg) : w)));
+    setReps((prev) => prev.map((r, i) => (change(i) ? String(hint.reps) : r)));
   };
+  const hintSets = hint
+    ? hint.sets.length === exercise.serie
+      ? "tutte le serie"
+      : hint.sets.length === 1
+        ? `la serie ${hint.sets[0] + 1}`
+        : `le serie ${hint.sets.map((i) => i + 1).join(", ")}`
+    : "";
 
   // Same source as the prefilled values, so the two never disagree
   const shownEntry = isTodayEntry ? historyEntry : previousEntry;
@@ -297,7 +312,9 @@ export function WorkoutExerciseCard({
             <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
               <TrendingUp className="h-4 w-4 shrink-0" />
               <span>
-                L&apos;ultima volta a {hint.fromKg} kg sei arrivato a {topOfRange(exercise.repsTarget)} rip.: prova {hint.toKg} kg su tutte le serie
+{hint.kind === "kg"
+                  ? `L'ultima volta a ${hint.fromKg} kg sei arrivato a ${topOfRange(exercise.repsTarget)} rip.: prova ${hint.toKg} kg per ${hintSets}, ripartendo da ${hint.reps} rip.`
+                  : `Due sedute uguali a ${hint.kg} kg: se la tecnica resta pulita, prova ${hint.reps} rip. per ${hintSets}`}
               </span>
             </div>
             <Button
@@ -307,7 +324,7 @@ export function WorkoutExerciseCard({
               onClick={applyHint}
               className="h-7 px-2.5 text-xs shrink-0 bg-emerald-600 hover:bg-emerald-600/90 text-white disabled:bg-muted disabled:text-muted-foreground"
             >
-              {hintApplied ? `${hint.toKg} kg ✓` : `${hint.toKg} kg`}
+              {(hint.kind === "kg" ? `${hint.toKg} kg` : `${hint.reps} rip.`) + (hintApplied ? " ✓" : "")}
             </Button>
           </div>
         )}
