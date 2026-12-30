@@ -26,9 +26,18 @@ test("top of the range: weight goes up only on the heaviest sets", () => {
   assert.deepEqual(progressionHint(e([8, 8, 8], [12, 12, 12]), "8–12", 3).sets, [0, 1, 2]);
 });
 
-test("two heaviest sets: the weaker one gets the extra rep", () => {
+test("two heaviest sets: the weaker one gets the extra rep, unless another heaviest set changed", () => {
   const same = e([40, 45, 50, 50], [12, 10, 9, 8]);
   assert.deepEqual(progressionHint(same, "8–12", 4, same).sets, [3]);
+  // improved on set 3 (8 -> 10), even though set 4 stayed at 8: already improving
+  assert.equal(progressionHint(e([40, 45, 50, 50], [12, 10, 10, 8]), "8–12", 4, e([40, 45, 50, 50], [12, 10, 8, 8])), null);
+  // regressed on set 3 (11 -> 9), even though set 4 stayed at 8: not equal sessions
+  assert.equal(progressionHint(e([40, 45, 50, 50], [12, 10, 9, 8]), "8–12", 4, e([40, 45, 50, 50], [12, 10, 11, 8])), null);
+});
+
+test("hint never points past plannedSets when the last entry came from a longer day", () => {
+  const fourSets = e([40, 45, 50, 50], [12, 12, 12, 12]);
+  assert.deepEqual(progressionHint(fourSets, "8–12", 2), { kind: "kg", sets: [1], fromKg: 45, toKg: 50, reps: 8 });
 });
 
 test("the jump follows the weights already used", () => {

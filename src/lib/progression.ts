@@ -22,15 +22,15 @@ export type ProgressionHint =
   // Same weight, one more repetition on one set
   | { kind: "reps"; sets: number[]; kg: number; reps: number };
 
-function filledSets(entry: WeightHistoryEntry) {
+function filledSets(entry: WeightHistoryEntry, plannedSets: number) {
   return entry.serie
+    .slice(0, plannedSets)
     .map((kg, index) => ({ index, kg, reps: entry.reps?.[index] }))
     .filter((s): s is { index: number; kg: number; reps: number } =>
       typeof s.kg === "number" && s.kg > 0 && typeof s.reps === "number");
 }
 
-function heaviest(entry: WeightHistoryEntry) {
-  const sets = filledSets(entry);
+function heaviest(sets: { index: number; kg: number; reps: number }[]) {
   const kg = Math.max(...sets.map((s) => s.kg));
   const top = sets.filter((s) => s.kg === kg);
   return { kg, top, reps: Math.min(...top.map((s) => s.reps)) };
@@ -47,16 +47,26 @@ export function progressionHint(
   usedKg: number[] = []
 ): ProgressionHint | null {
   const top = topOfRange(repsTarget);
-  if (!entry || top === null || filledSets(entry).length < plannedSets) return null;
-  const now = heaviest(entry);
+  if (!entry || top === null) return null;
+  const nowSets = filledSets(entry, plannedSets);
+  if (nowSets.length < plannedSets) return null;
+  const now = heaviest(nowSets);
   if (now.reps >= top) {
     const bottom = Number(repsTarget.match(/\d+/)?.[0]);
-    const toKg = now.kg + weightStep(now.kg, usedKg);
+    const toKg = Math.round((now.kg + weightStep(now.kg, usedKg)) * 100) / 100;
     return { kind: "kg", sets: now.top.map((s) => s.index), fromKg: now.kg, toKg, reps: bottom };
   }
-  if (!before || filledSets(before).length < plannedSets) return null;
-  const then = heaviest(before);
-  if (now.kg !== then.kg || now.reps !== then.reps || now.top.length !== then.top.length) return null;
+  if (!before) return null;
+  const prevSets = filledSets(before, plannedSets);
+  if (prevSets.length < plannedSets) return null;
+  const then = heaviest(prevSets);
+  if (
+    now.kg !== then.kg ||
+    now.top.length !== then.top.length ||
+    !now.top.every((s, i) => s.reps === then.top[i].reps)
+  ) {
+    return null;
+  }
   const set = now.top.find((s) => s.reps === now.reps)!;
   return { kind: "reps", sets: [set.index], kg: now.kg, reps: now.reps + 1 };
 }
